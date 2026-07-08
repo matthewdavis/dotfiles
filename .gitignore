@@ -1,3 +1,7 @@
 mutt/auth
 mutt/cache/
 mutt/certificates
+.serena/
+*.bak
+vim/.netrwhist
+vim/undodir/

@@ -1,0 +1,14 @@
+[core]
+	editor = nvim
+	pager = delta
+[interactive]
+	diffFilter = delta --color-only
+[delta]
+	navigate = true
+	line-numbers = true
+	dark = true
+[merge]
+	conflictStyle = zdiff3
+[user]
+	email = matt@matthewdavis.me
+	name = Matthew Davis
