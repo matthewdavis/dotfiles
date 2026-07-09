@@ -26,3 +26,7 @@ Post-stow, per tool:
   `curl -sL https://raw.githubusercontent.com/jorgebucaran/fisher/main/functions/fisher.fish | source && fisher update`
 - **nvim**: needs `tree-sitter-cli` installed; plugins bootstrap on first launch
   (pinned by `lazy-lock.json`)
+- **tmux**: TPM gets wiped with `~/.tmux/` — reinstall it, then `prefix + I`
+  (or the install script) to fetch plugins:
+  `git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm`
+  (without this the status bar shows empty CPU/RAM/net values)
