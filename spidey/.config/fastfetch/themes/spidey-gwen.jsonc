@@ -1,0 +1,38 @@
+// Spider-Man — Ghost-Spider (Gwen Stacy): white hood, magenta/cyan palette
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "logo": {
+    "source": "~/.config/fastfetch/themes/spidey-gwen.ans",
+    "type": "file-raw",
+    "padding": { "top": 1, "left": 1, "right": 3 }
+  },
+  "display": {
+    "separator": " ~ ",
+    "color": { "keys": "1;95", "output": "default" },
+    "percent": { "type": 3 },
+    "bar": { "char": { "elapsed": "▮", "total": "▯" }, "width": 10 }
+  },
+  "modules": [
+    "title",
+    { "type": "custom", "format": "{#96}──────── earth-65 ────────{#}" },
+    { "type": "os", "key": "OS" },
+    { "type": "kernel", "key": "Kernel" },
+    { "type": "uptime", "key": "Uptime" },
+    { "type": "packages", "key": "Packages" },
+    { "type": "shell", "key": "Shell" },
+    { "type": "de", "key": "DE" },
+    { "type": "wm", "key": "WM", "keyColor": "1;96" },
+    { "type": "terminal", "key": "Terminal", "keyColor": "1;96" },
+    { "type": "cpu", "key": "CPU" },
+    { "type": "gpu", "key": "GPU" },
+    { "type": "memory", "key": "Memory" },
+    { "type": "disk", "key": "Disk" },
+    { "type": "sound", "key": "Sound", "keyColor": "1;96" },
+    { "type": "player", "key": "Player", "keyColor": "1;96" },
+    { "type": "media", "key": "Media", "keyColor": "1;96" },
+    "break",
+    { "type": "custom", "format": "{#3;96}ghost-spider · drummer for the mary janes{#}" },
+    "break",
+    { "type": "colors", "symbol": "circle" }
+  ]
+}

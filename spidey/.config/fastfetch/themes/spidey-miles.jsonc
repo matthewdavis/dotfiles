@@ -1,0 +1,26 @@
+// Spider-Man — Miles Morales: black/red mask, minimal lowercase layout
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "logo": {
+    "source": "~/.config/fastfetch/themes/spidey-miles.ans",
+    "type": "file-raw",
+    "padding": { "top": 1, "left": 1, "right": 3 }
+  },
+  "display": {
+    "separator": " · ",
+    "color": { "keys": "91", "output": "default" }
+  },
+  "modules": [
+    "title",
+    { "type": "custom", "format": "{#90}──────────────────────{#}" },
+    { "type": "os", "key": "os" },
+    { "type": "kernel", "key": "kernel" },
+    { "type": "wm", "key": "wm" },
+    { "type": "shell", "key": "shell" },
+    { "type": "terminal", "key": "term" },
+    { "type": "uptime", "key": "up", "keyColor": "35" },
+    { "type": "memory", "key": "mem", "keyColor": "35" },
+    "break",
+    { "type": "colors", "symbol": "circle" }
+  ]
+}

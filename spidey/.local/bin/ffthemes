@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# ffthemes — browse fastfetch presets: names on the left, live render on the right.
+# Enter re-renders the chosen preset in your terminal and prints its path.
+# Usage: ffthemes [presets-dir]
+#   With no argument, shows ~/.config/fastfetch/themes plus the fastfetch
+#   presets shipped in /usr/share/fastfetch/presets (including examples/).
+set -euo pipefail
+
+if [[ $# -ge 1 ]]; then
+    dirs=("$1")
+else
+    dirs=(
+        "$HOME/.config/fastfetch/themes"
+        /usr/share/fastfetch/presets
+        /usr/share/fastfetch/presets/examples
+    )
+fi
+
+sel=$(find -H "${dirs[@]}" -maxdepth 1 -name '*.jsonc' 2>/dev/null | sort -V | fzf \
+    --delimiter / --with-nth -2.. \
+    --preview 'fastfetch --config {} --pipe false' \
+    --preview-window 'right,75%,border-left' \
+    --prompt 'fastfetch theme> ' \
+    --header 'enter: show + print path | esc: quit')
+
+[[ -n "$sel" ]] || exit 0
+fastfetch --config "$sel"
+echo
+echo "config: $sel"

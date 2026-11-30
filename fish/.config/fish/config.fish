@@ -7,8 +7,8 @@ alias la='eza -a --color=always --group-directories-first --icons=auto'
 alias ll='eza -l --color=always --group-directories-first --icons=auto'
 alias lt='eza -aT --color=always --group-directories-first --icons=auto'
 
-# overwrite greeting
-# potentially disabling fastfetch
-#function fish_greeting
-#    # smth smth
-#end
+# overwrite greeting: fastfetch with rotating Spider-Man themes
+# (~/.local/bin/spidey; use `spidey -r` for random or `spidey -m` for mix-and-match)
+function fish_greeting
+    spidey
+end

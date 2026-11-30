@@ -1,0 +1,34 @@
+// Spider-Man — Miles Morales take on the grouped-tree layout (example 10), compact
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "logo": {
+    "source": "~/.config/fastfetch/themes/spidey-miles.ans",
+    "type": "file-raw",
+    "padding": { "top": 2, "left": 1, "right": 3 }
+  },
+  "display": {
+    "separator": " · ",
+    "constants": [
+      "──────────────────────────────"
+    ]
+  },
+  "modules": [
+    { "type": "custom", "format": "┌{$1}{$1}┐", "outputColor": "90" },
+    { "type": "title", "keyWidth": 10 },
+    { "type": "custom", "format": "└{$1}{$1}┘", "outputColor": "90" },
+    { "type": "custom", "format": " {#91}  {#31}  {#35}  {#95}  {#90}  {#37}       {#37}  {#90}  {#95}  {#35}  {#31}  {#91}" },
+    { "type": "custom", "format": "┌{$1}{$1}┐", "outputColor": "90" },
+    { "type": "os",       "key": "{icon} os",   "keyColor": "1;91" },
+    { "type": "kernel",   "key": "│ ├",       "keyColor": "1;91" },
+    { "type": "packages", "key": "│ ├󰏖",       "keyColor": "1;91" },
+    { "type": "shell",    "key": "│ └",       "keyColor": "1;91" },
+    { "type": "wm",       "key": " de/wm",    "keyColor": "1;35" },
+    { "type": "terminal", "key": "│ └",       "keyColor": "1;35" },
+    { "type": "host",     "key": "󰌢 pc",       "keyColor": "1;37" },
+    { "type": "cpu",      "key": "│ ├󰻠",       "keyColor": "1;37" },
+    { "type": "gpu",      "key": "│ ├󰍛",       "keyColor": "1;37" },
+    { "type": "memory",   "key": "│ ├󰑭",       "keyColor": "1;37" },
+    { "type": "uptime",   "key": "│ └󰅐",       "keyColor": "1;37" },
+    { "type": "custom", "format": "└{$1}{$1}┘", "outputColor": "90" }
+  ]
+}

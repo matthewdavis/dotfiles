@@ -1,0 +1,35 @@
+// Spider-Man — 2099 emblem: angular red spider-skull, red keys with blue accents
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "logo": {
+    "source": "~/.config/fastfetch/themes/spidey-skull.ans",
+    "type": "file-raw",
+    "padding": { "top": 1, "left": 1, "right": 3 }
+  },
+  "display": {
+    "separator": " » ",
+    "color": { "keys": "1;31", "output": "default" },
+    "percent": { "type": 3 },
+    "bar": { "char": { "elapsed": "▰", "total": "▱" }, "width": 10 }
+  },
+  "modules": [
+    "title",
+    { "type": "custom", "format": "{#1;94}━━━━━━━ ALCHEMAX ━━━━━━━{#}" },
+    { "type": "os", "key": "OS" },
+    { "type": "kernel", "key": "Kernel" },
+    { "type": "uptime", "key": "Uptime" },
+    { "type": "packages", "key": "Packages" },
+    { "type": "shell", "key": "Shell" },
+    { "type": "wm", "key": "WM" },
+    { "type": "terminal", "key": "Terminal" },
+    { "type": "display", "key": "Display" },
+    { "type": "cpu", "key": "CPU" },
+    { "type": "gpu", "key": "GPU" },
+    { "type": "memory", "key": "Memory" },
+    { "type": "disk", "key": "Disk" },
+    "break",
+    { "type": "custom", "format": "{#3;94}miguel o'hara — nueva york{#}" },
+    "break",
+    { "type": "colors", "symbol": "circle" }
+  ]
+}

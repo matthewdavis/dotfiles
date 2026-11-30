@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# spidey — fastfetch with rotating Spider-Man themes
+#   spidey        cycle to the next theme (layout + its matching logo)
+#   spidey -r     random theme
+#   spidey -m     mix-and-match: random layout with a random logo swapped in
+# Extra arguments are passed through to fastfetch.
+set -euo pipefail
+
+dir="$HOME/.config/fastfetch/themes"
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}"
+state="$state_dir/spidey-rotate"
+
+mapfile -t themes < <(find -H "$dir" -maxdepth 1 -name 'spidey-*.jsonc' | sort)
+(( ${#themes[@]} > 0 )) || { echo "spidey: no themes found in $dir" >&2; exit 1; }
+
+mode="cycle"
+case "${1:-}" in
+    -r) mode="random"; shift ;;
+    -m) mode="mix";    shift ;;
+esac
+
+case "$mode" in
+    random|mix)
+        i=$(( RANDOM % ${#themes[@]} ))
+        ;;
+    cycle)
+        i=0
+        [[ -f "$state" ]] && i=$(<"$state")
+        (( i %= ${#themes[@]} )) || true
+        mkdir -p "$state_dir"
+        echo $(( (i + 1) % ${#themes[@]} )) > "$state"
+        ;;
+esac
+
+if [[ "$mode" == "mix" ]]; then
+    mapfile -t logos < <(find -H "$dir" -maxdepth 1 -name 'spidey-*.ans')
+    logo="${logos[RANDOM % ${#logos[@]}]}"
+    exec fastfetch --config "${themes[$i]}" --logo "$logo" --logo-type file-raw "$@"
+fi
+
+exec fastfetch --config "${themes[$i]}" "$@"

@@ -1,0 +1,29 @@
+// Spider-Man — web: quiet gray web logo, minimal muted layout
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "logo": {
+    "source": "~/.config/fastfetch/themes/spidey-web.ans",
+    "type": "file-raw",
+    "padding": { "top": 1, "left": 1, "right": 3 }
+  },
+  "display": {
+    "separator": " ┈ ",
+    "color": { "keys": "90", "output": "default" }
+  },
+  "modules": [
+    "title",
+    { "type": "custom", "format": "{#90}┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈{#}" },
+    { "type": "os", "key": "os" },
+    { "type": "kernel", "key": "kernel" },
+    { "type": "wm", "key": "wm" },
+    { "type": "shell", "key": "shell" },
+    { "type": "terminal", "key": "term" },
+    { "type": "uptime", "key": "up" },
+    { "type": "memory", "key": "mem" },
+    { "type": "disk", "key": "disk" },
+    "break",
+    { "type": "custom", "format": "{#90}caught in the web{#} {#31}·{#}" },
+    "break",
+    { "type": "colors", "symbol": "circle" }
+  ]
+}

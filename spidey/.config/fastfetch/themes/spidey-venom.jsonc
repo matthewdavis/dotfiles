@@ -1,0 +1,34 @@
+// Spider-Man — Venom: sprawling white emblem, stark black/white with a hint of tongue
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "logo": {
+    "source": "~/.config/fastfetch/themes/spidey-venom.ans",
+    "type": "file-raw",
+    "padding": { "top": 1, "left": 1, "right": 3 }
+  },
+  "display": {
+    "separator": " ┅ ",
+    "color": { "keys": "1;37", "output": "default" },
+    "percent": { "type": 3 },
+    "bar": { "char": { "elapsed": "█", "total": "░" }, "width": 10 }
+  },
+  "modules": [
+    "title",
+    { "type": "custom", "format": "{#90}━━━━━━━━━━━━━━━━━━━━━━━━━━━━{#}" },
+    { "type": "os", "key": "OS" },
+    { "type": "kernel", "key": "Kernel" },
+    { "type": "uptime", "key": "Uptime" },
+    { "type": "packages", "key": "Packages" },
+    { "type": "shell", "key": "Shell" },
+    { "type": "wm", "key": "WM" },
+    { "type": "terminal", "key": "Terminal" },
+    { "type": "cpu", "key": "CPU" },
+    { "type": "gpu", "key": "GPU" },
+    { "type": "memory", "key": "Memory" },
+    { "type": "disk", "key": "Disk" },
+    "break",
+    { "type": "custom", "format": "{#1;37}WE{#} {#1;95}ARE{#} {#1;37}VENOM{#}" },
+    "break",
+    { "type": "colors", "symbol": "circle" }
+  ]
+}
