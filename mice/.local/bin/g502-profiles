@@ -1,0 +1,381 @@
+#!/usr/bin/env python3
+"""g502-profiles: inspect, back up and restore the onboard profiles of a Logitech G502 X / G502 X PLUS
+directly over HID++ 2.0 (feature 0x8100), bypassing libratbag (whose writes damage these mice).
+
+Usage (needs root; stop ratbagd first -- the `mice` fish function does both):
+  g502-profiles show [--color|--no-color]   read-only: decode current settings of both mice
+  g502-profiles save FILE.json              read-only: snapshot both mice's profile sectors to FILE.json
+  g502-profiles check FILE.json             dry run: list sectors that differ from FILE.json
+  g502-profiles write FILE.json             write differing sectors, then read back and verify
+"""
+import glob, json, os, re, select, sys, time
+
+SWID = 0x08
+SECTOR_SIZE = 0xFF
+DEVICES = {  # key: (HID product id, expected 0x8100 feature index, sectors to restore)
+    "plus": ("00004099", 0x0B),
+    "wired": ("0000C099", 0x14),
+}
+
+
+def crc(d):
+    c = 0xFFFF
+    for b in d:
+        c ^= b << 8
+        for _ in range(8):
+            c = ((c << 1) ^ 0x1021) if c & 0x8000 else (c << 1)
+            c &= 0xFFFF
+    return c
+
+
+class Dev:
+    def __init__(self, path):
+        self.path = path
+        self.fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+
+    def drain(self):
+        while select.select([self.fd], [], [], 0)[0]:
+            try:
+                os.read(self.fd, 64)
+            except BlockingIOError:
+                break
+
+    def req(self, feat, fn, params=b"", long=False, timeout=2.0):
+        rid = 0x11 if (long or len(params) > 3) else 0x10
+        msg = bytes([rid, 0xFF, feat, (fn << 4) | SWID]) + params
+        msg = msg.ljust(20 if rid == 0x11 else 7, b"\0")
+        self.drain()
+        os.write(self.fd, msg)
+        end = time.time() + timeout
+        while time.time() < end:
+            if not select.select([self.fd], [], [], end - time.time())[0]:
+                break
+            r = os.read(self.fd, 64)
+            if len(r) < 4 or r[0] not in (0x10, 0x11):
+                continue
+            if r[2] == 0xFF and r[3] == feat and r[4] == msg[3]:
+                raise IOError(f"{self.path}: HID++ error 0x{r[5]:02x} for feat 0x{feat:02x} fn {fn}")
+            if r[2] == feat and r[3] == msg[3]:
+                return r[4:]
+        raise TimeoutError(f"{self.path}: no reply for feat 0x{feat:02x} fn {fn}")
+
+    def feature_index(self, page):
+        return self.req(0x00, 0, page.to_bytes(2, "big"))[0]
+
+    def read_sector(self, feat, sector):
+        buf = bytearray(0x100)
+        for off in list(range(0, SECTOR_SIZE - 16, 16)) + [SECTOR_SIZE - 16]:
+            r = self.req(feat, 5, sector.to_bytes(2, "big") + off.to_bytes(2, "big"), long=True)
+            buf[off:off + 16] = r[:16]
+        return bytes(buf[:SECTOR_SIZE])
+
+    def write_sector(self, feat, sector, data):
+        data = bytes(data).ljust(0x100, b"\xff")
+        self.req(feat, 6, sector.to_bytes(2, "big") + b"\0\0" + SECTOR_SIZE.to_bytes(2, "big"), long=True)
+        for off in range(0, SECTOR_SIZE, 16):
+            self.req(feat, 7, data[off:off + 16], long=True)
+        self.req(feat, 8)
+
+
+def find(pid, feat_expected):
+    for node in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
+        ue = open(f"{node}/device/uevent").read()
+        if f"HID_ID=0003:0000046D:{pid}" not in ue:
+            continue
+        d = Dev("/dev/" + os.path.basename(node))
+        try:
+            idx = d.feature_index(0x8100)
+        except (IOError, TimeoutError):
+            continue
+        if idx != feat_expected:
+            sys.exit(f"{d.path}: 0x8100 at 0x{idx:02x}, expected 0x{feat_expected:02x} - aborting")
+        desc = d.req(idx, 0)
+        size = int.from_bytes(desc[7:9], "big")
+        if size != SECTOR_SIZE:
+            sys.exit(f"{d.path}: sector size 0x{size:x}, expected 0x{SECTOR_SIZE:x} - aborting")
+        return d, idx
+    print(f"!! no HID++ node found for 046d:{pid[-4:]} (mouse asleep or unplugged? move it and retry)")
+    return None, None
+
+# ---------------------------------------------------------------- --show rendering
+USE_COLOR = "--color" in sys.argv or sys.stdout.isatty() and os.getenv("NO_COLOR") is None and "--no-color" not in sys.argv
+
+
+def _rgb(r, g, b):
+    return f"\033[38;2;{r};{g};{b}m"
+
+
+STYLE = {"red": _rgb(232, 38, 31), "blue": _rgb(110, 160, 250), "green": _rgb(90, 205, 120),
+         "yellow": _rgb(240, 190, 70), "white": "\033[97m", "dim": _rgb(125, 125, 135), "bold": "\033[1m"}
+ANSI = re.compile(r"\033\[[0-9;]*m")
+
+
+def c(text, *styles):
+    if not USE_COLOR or not styles:
+        return str(text)
+    return "".join(STYLE[s] for s in styles) + str(text) + "\033[0m"
+
+
+def pad(s, w):
+    return s + " " * max(0, w - len(ANSI.sub("", s)))
+
+
+def tree(s):
+    return c(s, "red")
+
+
+# nf-md icons, looked up by name in nerd-fonts glyphnames.json and verified present in MesloLGS NF
+ICON = {"mouse": "\U000F037D", "click": "\U000F0CFD", "key": "\U000F030C", "media": "\U000F075A",
+        "special": "\U000F0493", "none": "\U000F0376", "speed": "\U000F04C5", "dpi": "\U000F01A4",
+        "layers": "\U000F0328", "star": "\U000F04CE", "off": "\U000F0159", "palette": "\U000F03D8",
+        "chip": "\U000F061A", "usb": "\U000F11F0", "wifi": "\U000F05A9", "info": "\U000F02FC",
+        "script": "\U000F0BC3", "bat_hi": "\U000F12A3", "bat_mid": "\U000F12A2", "bat_lo": "\U000F12A1",
+        "bat_chg": "\U000F0084", "flash": "\U000F0241", "ok": "\U000F05E0"}
+
+DEVICE_INFO = {"plus": ("G502 X PLUS", "wireless", "wifi"), "wired": ("G502 X", "wired", "usb")}
+BUTTON_NAMES = ["Left click", "Right click", "Wheel click", "Thumb back", "Thumb paddle",
+                "Thumb forward", "Tilt left", "Tilt right", "Profile button", "DPI up", "DPI down",
+                "Scroll wheel? (1)", "Scroll wheel? (2)"]
+SPECIALS = {0x01: "scroll left", 0x02: "scroll right", 0x03: "DPI up", 0x04: "DPI down",
+            0x05: "DPI cycle", 0x06: "DPI default", 0x07: "DPI shift (sniper)", 0x08: "profile up",
+            0x09: "profile down", 0x0A: "profile cycle", 0x0B: "G-shift"}
+MOUSE_BITS = ["left", "right", "middle", "back", "forward"]
+MODS = ["Ctrl", "Shift", "Alt", "Super", "RCtrl", "RShift", "RAlt", "RSuper"]
+KEYS = {0x28: "Enter", 0x29: "Esc", 0x2A: "Backspace", 0x2B: "Tab", 0x2C: "Space", 0x2D: "-", 0x2E: "=",
+        0x2F: "[", 0x30: "]", 0x31: "\\", 0x33: ";", 0x34: "'", 0x35: "`", 0x36: ",", 0x37: ".", 0x38: "/",
+        0x46: "PrintScreen", 0x48: "Pause", 0x49: "Insert", 0x4A: "Home", 0x4B: "Page Up", 0x4C: "Delete",
+        0x4D: "End", 0x4E: "Page Down", 0x4F: "Right", 0x50: "Left", 0x51: "Down", 0x52: "Up"}
+KEYS.update({0x04 + i: chr(65 + i) for i in range(26)})
+KEYS.update({0x1E + i: str((i + 1) % 10) for i in range(10)})
+KEYS.update({0x3A + i: f"F{i + 1}" for i in range(12)})
+CONSUMER = {0xE9: "Volume up", 0xEA: "Volume down", 0xE2: "Mute", 0xCD: "Play/Pause", 0xB5: "Next track",
+            0xB6: "Previous track", 0xB7: "Stop"}
+UNSET = b"\xff\xff\xff\xff"
+
+
+def decode_button(b):
+    """-> (icon, text, style)"""
+    if b == UNSET:
+        return "none", "default", "dim"
+    if b == b"\x00\x00\x00\x00":
+        return "none", "disabled", "dim"
+    if b[0] == 0x80 and b[1] == 0x01:
+        bits = int.from_bytes(b[2:4], "big")
+        names = [n for i, n in enumerate(MOUSE_BITS) if bits & (1 << i)] or [f"0x{bits:04x}"]
+        return "click", "+".join(names) + " click", "white"
+    if b[0] == 0x80 and b[1] == 0x02:
+        mods = [n for i, n in enumerate(MODS) if b[2] & (1 << i)]
+        return "key", "+".join(mods + [KEYS.get(b[3], f"0x{b[3]:02x}")]), "blue"
+    if b[0] == 0x80 and b[1] == 0x03:
+        u = int.from_bytes(b[2:4], "big")
+        return "media", CONSUMER.get(u, f"media 0x{u:04x}"), "yellow"
+    if b[0] == 0x90:
+        if b[1] == 0x0B:
+            return "layers", "G-shift (hold)", "yellow"
+        if b[1] in SPECIALS:
+            return "special", SPECIALS[b[1]], "white"
+        return "special", f"G Hub special 0x{b[1]:02x}", "dim"
+    if b[0] == 0x00:
+        return "script", f"macro @ {int.from_bytes(b[1:4], 'big'):#x}", "yellow"
+    return "chip", "raw " + b.hex(" "), "dim"
+
+
+def cell(b):
+    icon, text, style = decode_button(b)
+    return c(ICON[icon], style) + " " + c(text, style)
+
+
+def kv(branch, icon, key, value):
+    return f"{tree(branch)} {c(ICON[icon], 'red')} {pad(c(key, 'bold'), 10)} {value}"
+
+
+def render_profile(n, sector, d, active, dpi_idx):
+    out = []
+    head = c(f"Profile {n + 1}", "bold", "white")
+    if active:
+        head += "  " + c(ICON["star"] + " ACTIVE", "green", "bold")
+    meta = c(f"ratbag {n} · sector {sector:#06x}", "dim")
+    out.append(f"{tree('╭─')} {c(ICON['layers'], 'red')} {pad(head, 34)} {meta}")
+    if crc(d[:-2]) != int.from_bytes(d[-2:], "big"):
+        out.append(kv("├─", "off", "WARNING", c("CRC mismatch: profile data looks corrupt", "red", "bold")))
+    rate = d[0]
+    out.append(kv("├─", "speed", "Polling", c(f"{1000 // rate} Hz" if rate else "?", "white")))
+    steps = []
+    for i in range(5):
+        v = int.from_bytes(d[3 + 2 * i:5 + 2 * i], "little")
+        if v in (0, 0xFFFF):
+            continue
+        tags = [t for t, on in (("default", i == d[1]), ("shift", i == d[2])) if on]
+        s = c(f"▸{v}◂", "green", "bold") if active and i == dpi_idx else c(str(v), "white")
+        if tags:
+            s += c("·" + "/".join(tags), "dim")
+        steps.append(s)
+    out.append(kv("├─", "dpi", "DPI", "  ".join(steps)))
+    name = d[0xA0:0xD0]
+    if name.strip(b"\xff\x00"):
+        out.append(kv("├─", "info", "Name", c(name.decode("utf-16-le", "replace").strip("\x00￿"), "white")))
+    base = [d[0x20 + 4 * i:0x24 + 4 * i] for i in range(16)]
+    gsh = [d[0x60 + 4 * i:0x64 + 4 * i] for i in range(16)]
+    has_g = any(x != UNSET for x in gsh)
+    rows = [i for i in range(16) if base[i] != UNSET or gsh[i] != UNSET]
+    hdr = pad(c("Normal", "dim"), 24) + (c("While holding G-shift", "yellow") if has_g else "")
+    out.append(f"{tree('├─')} {c(ICON['mouse'], 'red')} {pad(c('Buttons', 'bold'), 24)}{hdr}".rstrip())
+    for k, i in enumerate(rows):
+        br = "│  ╰─" if k == len(rows) - 1 else "│  ├─"
+        label = BUTTON_NAMES[i] if i < len(BUTTON_NAMES) else f"Button {i}"
+        line = f"{tree(br)} {c(ICON['mouse'], 'dim')} {pad(label, 20)} {pad(cell(base[i]), 24)}"
+        if has_g:
+            held = base[i] == b"\x90\x0b\x00\x00" or (base[i][:2] == b"\x90\x0b")
+            line += c(ICON["layers"] + " (held)", "dim") if held and gsh[i] == UNSET else cell(gsh[i])
+        out.append(line.rstrip())
+    led = d[0xD0:0xFD]
+    led_txt = c("none", "dim") if set(led) <= {0xFF} else c("set on mouse", "white") + c(" (format not decoded)", "dim")
+    out.append(kv("╰─", "palette", "Lighting", led_txt))
+    return out
+
+
+def battery(pct, status):
+    filled = max(0, min(10, round(pct / 10)))
+    style = "green" if pct > 50 else "yellow" if pct > 20 else "red"
+    icon = "bat_chg" if status in (1, 2, 3) else "bat_hi" if pct > 66 else "bat_mid" if pct > 33 else "bat_lo"
+    st = {0: "discharging", 1: "charging", 2: "charging (slow)", 3: "full", 4: "error"}.get(status, status)
+    bar = c("▰" * filled, style) + c("▱" * (10 - filled), "dim")
+    return icon, f"{bar} {c(f'{pct}%', style, 'bold')} {c('· ' + str(st), 'dim')}"
+
+
+def show_device(key, dev, feat):
+    name, link, link_icon = DEVICE_INFO[key]
+    title = (f" {c(ICON['mouse'], 'red')} {c(name, 'bold', 'white')}   "
+             f"{c(ICON[link_icon], 'blue')} {c(link + ' · ' + dev.path, 'blue')} ")
+    w = len(ANSI.sub("", title)) + 2
+    print(tree("╭" + "─" * w + "╮"))
+    print(tree("│") + " " + title + " " + tree("│"))
+    print(tree("╰" + "─" * w + "╯"))
+    try:
+        mode = dev.req(feat, 2)[0]
+        cur_sector = int.from_bytes(dev.req(feat, 4)[0:2], "big")
+        dpi_idx = dev.req(feat, 0xB)[0]
+    except OSError as e:
+        print(kv("╰─", "off", "Error", c(f"could not read state: {e}", "red")))
+        return
+    mode_txt = {1: "onboard profiles", 2: "host (software) mode"}.get(mode, f"0x{mode:02x}")
+    live = [("special", "Mode", c(mode_txt, "white"))]
+    for page, fn, label in ((0x2201, 2, "DPI now"), (0x8060, 1, "Polling"), (0x1004, 1, "Battery")):
+        try:
+            f = dev.feature_index(page)
+            if not f:
+                continue
+            r = dev.req(f, fn, bytes([0]) if page == 0x2201 else b"")
+        except OSError:
+            continue
+        if page == 0x2201:
+            live.append(("dpi", label, c(int.from_bytes(r[1:3], "big"), "green", "bold")))
+        elif page == 0x8060:
+            live.append(("speed", label, c(f"{1000 // r[0]} Hz" if r[0] else "?", "white")))
+        else:
+            icon, txt = battery(r[0], r[2])
+            live.append((icon, label, txt))
+    print(f"{tree('╭─')} {c(ICON['flash'], 'red')} {c('Live state', 'bold', 'white')}")
+    for k, (icon, label, val) in enumerate(live):
+        print(kv("╰─" if k == len(live) - 1 else "├─", icon, label, val))
+    directory = dev.read_sector(feat, 0)
+    disabled = []
+    for n in range(16):
+        e = directory[4 * n:4 * n + 4]
+        sector = int.from_bytes(e[0:2], "big")
+        if sector == 0xFFFF:
+            break
+        if e[2] != 1:
+            disabled.append(str(n + 1))
+            continue
+        print()
+        print("\n".join(render_profile(n, sector, dev.read_sector(feat, sector), sector == cur_sector, dpi_idx)))
+    if disabled:
+        print()
+        print(f"{c(ICON['off'], 'dim')} {c('Profiles ' + ' · '.join(disabled) + ' disabled', 'dim')}")
+
+
+def main():
+    args = [x for x in sys.argv[1:] if not x.startswith("--")]
+    if not args or args[0] not in ("show", "save", "check", "write") or (args[0] != "show" and len(args) < 2):
+        sys.exit(__doc__)
+    cmd = args[0]
+    if os.geteuid() != 0:
+        sys.exit("needs root (the mouse hidraw nodes are root-only) -- run via the `mice` fish function or sudo")
+    if cmd == "show":
+        for key, (pid, feat_expected) in DEVICES.items():
+            dev, feat = find(pid, feat_expected)
+            if dev:
+                print()
+                show_device(key, dev, feat)
+        print()
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        print(c(f"┈┈┈ {ICON['info']} read-only snapshot · {stamp} · nothing was written ┈┈┈", "dim"))
+        return
+    path = args[1]
+    if cmd == "save":
+        if os.path.exists(path):
+            sys.exit(f"{path} exists -- refusing to overwrite; pick a new name")
+        snap = {}
+        for key, (pid, feat_expected) in DEVICES.items():
+            dev, feat = find(pid, feat_expected)
+            if not dev:
+                sys.exit("aborting: both mice must be reachable")
+            directory = dev.read_sector(feat, 0)
+            sectors = [0]
+            for n in range(16):
+                sec = int.from_bytes(directory[4 * n:4 * n + 2], "big")
+                if sec == 0xFFFF:
+                    break
+                sectors.append(sec)
+            for sec in sectors:
+                d = dev.read_sector(feat, sec)
+                if set(d) == {0xFF}:
+                    print(f"{c(ICON['none'], 'dim')} {key} sector {sec:#06x}  {c('empty, skipped', 'dim')}")
+                    continue
+                if crc(d[:-2]) != int.from_bytes(d[-2:], "big"):
+                    print(f"{c(ICON['off'], 'red')} {key} sector {sec:#06x}  "
+                          + c("CRC mismatch -- NOT saved (data on the mouse looks corrupt)", "red", "bold"))
+                    continue
+                snap[f"{key}:{sec}"] = d.hex()
+                print(f"{c(ICON['ok'], 'green')} {key} sector {sec:#06x}")
+        with open(path, "w") as f:
+            json.dump(snap, f, indent=1)
+        print(c(f"saved {len(snap)} sectors to {path}", "green"))
+        return
+    write = cmd == "write"
+    wanted = json.load(open(path))
+    for name, hexdata in wanted.items():
+        t = bytes.fromhex(hexdata)[:SECTOR_SIZE]
+        if crc(t[:-2]) != int.from_bytes(t[-2:], "big"):
+            sys.exit(f"{name}: bad CRC in {path} -- refusing to use it")
+    for key, (pid, feat_expected) in DEVICES.items():
+        dev, feat = find(pid, feat_expected)
+        if not dev:
+            sys.exit("aborting: both mice must be reachable")
+        print(f"{c(ICON['mouse'], 'red')} {c(DEVICE_INFO[key][0], 'bold', 'white')} {c(dev.path, 'dim')}")
+        names = sorted((k for k in wanted if k.startswith(key + ":")), key=lambda k: int(k.split(":")[1]))
+        for k, name in enumerate(names):
+            br = tree("╰─" if k == len(names) - 1 else "├─")
+            sector = int(name.split(":")[1])
+            target = bytes.fromhex(wanted[name])[:SECTOR_SIZE]
+            cur = dev.read_sector(feat, sector)
+            if cur == target:
+                print(f"{br} {c(ICON['ok'], 'green')} sector {sector}: {c('matches', 'green')}")
+                continue
+            diff = sum(x != y for x, y in zip(cur, target))
+            if not write:
+                print(f"{br} {c(ICON['special'], 'yellow')} sector {sector}: {c(f'{diff} bytes differ', 'yellow')}"
+                      + c("  (check only, nothing written)", "dim"))
+                continue
+            dev.write_sector(feat, sector, target)
+            ok = dev.read_sector(feat, sector) == target
+            verdict = c("VERIFIED", "green", "bold") if ok else c("MISMATCH", "red", "bold")
+            print(f"{br} {c(ICON['ok' if ok else 'off'], 'green' if ok else 'red')} sector {sector}: "
+                  f"wrote {diff} changed bytes, read-back {verdict}")
+            if not ok:
+                sys.exit("read-back mismatch - stopping")
+
+
+if __name__ == "__main__":
+    main()
