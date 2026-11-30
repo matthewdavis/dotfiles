@@ -63,4 +63,15 @@ require('lazy').setup({
       })
     end,
   },
+  {
+    'sakakibara/tablature.nvim',
+    ft = { 'markdown', 'org', 'rst', 'asciidoc' },
+    opts = {},  -- turns on Tab / Shift-Tab inside tables
+  },
+    {
+    'MeanderingProgrammer/render-markdown.nvim',
+    ft = { 'markdown' },
+    dependencies = { 'nvim-treesitter/nvim-treesitter' },
+    opts = { render_modes = { 'n', 'c', 't' } },
+  },
 })
