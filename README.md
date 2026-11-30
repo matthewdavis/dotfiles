@@ -6,7 +6,7 @@ Some of my dotfiles so I can have them somewhere else for backup.
 Deploying with stow
 -------------------
 
-The `fish/`, `nvim/`, `btop/`, and `git/` directories are [GNU stow](https://www.gnu.org/software/stow/)
+The `fish/`, `nvim/`, `btop/`, `git/`, and `spidey/` directories are [GNU stow](https://www.gnu.org/software/stow/)
 packages: their internal tree mirrors `$HOME`, and stow symlinks them into place.
 
 After a reinstall:
@@ -14,7 +14,7 @@ After a reinstall:
     yay -S stow
     git clone <this repo> ~/dotfiles
     cd ~/dotfiles
-    stow fish nvim btop git
+    stow fish nvim btop git spidey
 
 Stow only the packages a machine needs. `stow -D <pkg>` unlinks, `stow -R <pkg>`
 re-links after adding files. **Stow packages by name** — don't `stow */`, the
