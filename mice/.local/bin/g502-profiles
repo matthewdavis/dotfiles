@@ -10,7 +10,9 @@ Usage (needs root; stop ratbagd first -- the `mice` fish function does both):
 """
 import glob, json, os, re, select, sys, time
 
-SWID = 0x08
+# HID++ replies carry no offset, so a late/duplicate reply to the previous request would be accepted as the
+# answer to this one (memory reads then come back shifted by a chunk). Rotating the software id per request
+# (1..15; 0 is for notifications) makes stale replies not match.
 SECTOR_SIZE = 0xFF
 DEVICES = {  # key: (HID product id, expected 0x8100 feature index, sectors to restore)
     "plus": ("00004099", 0x0B),
@@ -32,6 +34,7 @@ class Dev:
     def __init__(self, path):
         self.path = path
         self.fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+        self.swid = 0
 
     def drain(self):
         while select.select([self.fd], [], [], 0)[0]:
@@ -42,7 +45,8 @@ class Dev:
 
     def req(self, feat, fn, params=b"", long=False, timeout=2.0):
         rid = 0x11 if (long or len(params) > 3) else 0x10
-        msg = bytes([rid, 0xFF, feat, (fn << 4) | SWID]) + params
+        self.swid = self.swid % 15 + 1
+        msg = bytes([rid, 0xFF, feat, (fn << 4) | self.swid]) + params
         msg = msg.ljust(20 if rid == 0x11 else 7, b"\0")
         self.drain()
         os.write(self.fd, msg)
@@ -133,12 +137,15 @@ ICON = {"mouse": "\U000F037D", "click": "\U000F0CFD", "key": "\U000F030C", "medi
         "bat_chg": "\U000F0084", "flash": "\U000F0241", "ok": "\U000F05E0"}
 
 DEVICE_INFO = {"plus": ("G502 X PLUS", "wireless", "wifi"), "wired": ("G502 X", "wired", "usb")}
-BUTTON_NAMES = ["Left click", "Right click", "Wheel click", "Thumb back", "Thumb paddle",
-                "Thumb forward", "Tilt left", "Tilt right", "Profile button", "DPI up", "DPI down",
-                "Scroll wheel? (1)", "Scroll wheel? (2)"]
+# slot -> physical control, with Logitech's G-numbers from the G502 X quick start guide (p.7);
+# confirmed by matching profile 2's factory G-shift layer against the guide's defaults table (p.8)
+BUTTON_NAMES = ["Left click (G1)", "Right click (G2)", "Wheel click (G3)", "Thumb back (G4)",
+                "Thumb paddle (G6)", "Thumb forward (G5)", "Tilt left", "Tilt right", "Profile (G9)",
+                "DPI up (G8)", "DPI down (G7)", "Wheel scroll down", "Wheel scroll up"]
 SPECIALS = {0x01: "scroll left", 0x02: "scroll right", 0x03: "DPI up", 0x04: "DPI down",
             0x05: "DPI cycle", 0x06: "DPI default", 0x07: "DPI shift (sniper)", 0x08: "profile up",
-            0x09: "profile down", 0x0A: "profile cycle", 0x0B: "G-shift"}
+            0x09: "profile down", 0x0A: "profile cycle", 0x0B: "G-shift",
+            0x10: "scroll down", 0x11: "scroll up"}
 MOUSE_BITS = ["left", "right", "middle", "back", "forward"]
 MODS = ["Ctrl", "Shift", "Alt", "Super", "RCtrl", "RShift", "RAlt", "RSuper"]
 KEYS = {0x28: "Enter", 0x29: "Esc", 0x2A: "Backspace", 0x2B: "Tab", 0x2C: "Space", 0x2D: "-", 0x2E: "=",
