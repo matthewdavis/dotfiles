@@ -1,0 +1,22 @@
+# herdr: agent-aware terminal workspace manager (used on the claude VM)
+# Defaults: `herdr --default-config`. Apply edits: `herdr server reload-config`.
+onboarding = false
+
+[terminal]
+# pin fish: the server otherwise inherits whatever $SHELL launched it
+default_shell = "/usr/bin/fish"
+
+[keys]
+# default prefix ctrl+b; outer (desktop) tmux uses C-a, so no clash
+
+[ui]
+accent = "#EE0000"
+
+[ui.toast]
+# in-app toasts (bottom-right). "terminal" delivery never reached the desktop
+# through ssh + tmux + Alacritty (tested 2026-12-01)
+delivery = "herdr"
+
+[ui.sound]
+# headless VM, no audio device
+enabled = false
