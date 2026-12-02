@@ -8,9 +8,9 @@ default_shell = "/usr/bin/fish"
 
 [keys]
 # default prefix ctrl+b; outer (desktop) tmux uses C-a, so no clash
-# C-b | splits side by side. "|" alone misses terminals that report Shift+\ as
-# backslash + shift (extended keys through tmux), so bind both; C-b v kept too
-split_vertical = ["prefix+v", "prefix+|", "prefix+shift+backslash"]
+# C-b \ (or C-b v) splits side by side. For | write "prefix+|" plus
+# "prefix+shift+backslash" (terminals with extended keys send Shift+\ that way)
+split_vertical = ["prefix+v", "prefix+backslash"]
 
 [ui]
 accent = "#EE0000"
