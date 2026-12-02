@@ -8,9 +8,12 @@ default_shell = "/usr/bin/fish"
 
 [keys]
 # default prefix ctrl+b; outer (desktop) tmux uses C-a, so no clash
+split_vertical = ["prefix+|"]
 
 [ui]
 accent = "#EE0000"
+# agents list: what needs attention first, not grouped by space
+agent_panel_sort = "priority"
 
 [ui.toast]
 # in-app toasts (bottom-right). "terminal" delivery never reached the desktop
